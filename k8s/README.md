@@ -61,3 +61,8 @@ JanMeter Service reaches this service inside the cluster at:
 Update `SPRING_DATA_REDIS_HOST` in `k8s/configmap.yaml` if the Redis Service in
 the shared cluster has a different name. Update `OPENAI_MODEL` there to change
 the model without rebuilding the image.
+# Automatic social feed (no AI model calls)
+
+The worker discovers account URLs, queues `janmeter.social.sync.v1`, retrieves permitted platform media, and prepares the shared feed catalog and Redis snapshots. Both Kubernetes ConfigMaps enable this worker; the optional `janmeter-social-secrets` Secret supplies platform access. Local execution is opt-in with `JANMETER_SOCIAL_ENABLED=true` and `JANMETER_FEED_WORKER_ENABLED=true`.
+
+Follow `JanmeterService/k8s/SOCIAL-FEED.md` in the companion service repository for ordered setup, required credentials, limits, and the automatic lifecycle. Deploy its Liquibase migrations first. Missing credentials are reported in Angular Settings → Social feed; galleries and published works remain available. The existing OpenAI configuration is unrelated to this pipeline.
