@@ -10,7 +10,11 @@ import org.springframework.boot.test.context.SpringBootTest;
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=none",
-        "spring.liquibase.enabled=false"
+        "spring.liquibase.enabled=false",
+        "janmeter.kafka.enabled=false",
+        "janmeter.feed.worker.enabled=false",
+        "janmeter.social.enabled=false",
+        "spring.kafka.listener.auto-startup=false"
 })
 class JanMeterAiServiceApplicationTests {
 
