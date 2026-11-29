@@ -7,7 +7,8 @@ import java.util.*;
 public record SocialSourceUrl(String platform,String account,String kind) {
     public static SocialSourceUrl parse(String platform,String raw){
         try{
-            URI uri=URI.create(raw.trim());String host=Optional.ofNullable(uri.getHost()).orElse("").toLowerCase(Locale.ROOT).replaceFirst("^(www|m)\\.","");
+            String value=raw.trim();if(!value.matches("(?i)^https?://.*"))value="https://"+value;
+            URI uri=URI.create(value);String host=Optional.ofNullable(uri.getHost()).orElse("").toLowerCase(Locale.ROOT).replaceFirst("^(www|m)\\.","");
             if(!"https".equalsIgnoreCase(uri.getScheme())&&!"http".equalsIgnoreCase(uri.getScheme()))throw new IllegalArgumentException();
             if(uri.getUserInfo()!=null||uri.getPort()!=-1)throw new IllegalArgumentException();
             List<String> parts=Arrays.stream(uri.getPath().split("/")).filter(s->!s.isBlank()).toList();

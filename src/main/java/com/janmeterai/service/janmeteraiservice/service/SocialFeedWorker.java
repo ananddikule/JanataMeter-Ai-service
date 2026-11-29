@@ -33,6 +33,7 @@ public class SocialFeedWorker {
             SELECT p.id,v.platform,BTRIM(v.url) FROM janmeter_politician_profile p
             CROSS JOIN LATERAL (VALUES ('YOUTUBE',p.youtube_url),('INSTAGRAM',p.instagram_url),('FACEBOOK',p.facebook_url),('X',p.twitter_url)) v(platform,url)
             WHERE p.active AND NULLIF(BTRIM(v.url),'') IS NOT NULL
+              AND UPPER(BTRIM(v.url)) NOT IN ('NA','N/A','NONE','NULL','-')
             ON CONFLICT(politician_id,platform) DO UPDATE SET profile_url=EXCLUDED.profile_url,active=TRUE,
             account_id=NULL,status='PENDING',last_error=NULL,attempts=0,lease_token=NULL,lease_until=NULL,next_sync_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
             WHERE janmeter_social_source.profile_url<>EXCLUDED.profile_url OR NOT janmeter_social_source.active
@@ -42,6 +43,8 @@ public class SocialFeedWorker {
             WHERE s.active AND NOT EXISTS(SELECT 1 FROM janmeter_politician_profile p WHERE p.id=s.politician_id AND p.active
             AND NULLIF(BTRIM(CASE s.platform WHEN 'YOUTUBE' THEN p.youtube_url WHEN 'INSTAGRAM' THEN p.instagram_url WHEN 'FACEBOOK' THEN p.facebook_url ELSE p.twitter_url END),'')=s.profile_url)
             """);
+        var discovered=jdbc.query("SELECT id,platform,profile_url,account_id,attempts FROM janmeter_social_source WHERE active",(rs,n)->new Source(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5)));
+        for(Source source:discovered)try{SocialSourceUrl.parse(source.platform(),source.url());}catch(IllegalArgumentException invalid){jdbc.update("UPDATE janmeter_social_source SET active=FALSE,status='INVALID_URL',last_error=?,lease_token=NULL,lease_until=NULL WHERE id=?",invalid.getMessage(),source.id());}
         jdbc.execute("DELETE FROM janmeter_social_post WHERE source_id IN(SELECT id FROM janmeter_social_source WHERE NOT active OR status='PENDING')");
         jdbc.execute("DELETE FROM janmeter_social_post WHERE fetched_at<CURRENT_TIMESTAMP-INTERVAL '30 days'");
         jdbc.execute("DELETE FROM janmeter_social_daily_budget WHERE budget_date<CURRENT_DATE-7");
