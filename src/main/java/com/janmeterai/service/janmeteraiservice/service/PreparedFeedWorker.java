@@ -24,8 +24,13 @@ public class PreparedFeedWorker {
     // PostgreSQL transaction locks coordinate every worker pod, including when Redis is unavailable.
     @Scheduled(initialDelayString="30s",fixedDelayString="${janmeter.feed.catalog-delay:10m}")
     public void rebuild(){
+        rebuildCatalog();
+    }
+    private boolean rebuildCatalog(){
+        boolean[] acquired={false};
         try{tx.executeWithoutResult(status->{
             if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(7419301)",Boolean.class)))return;
+            acquired[0]=true;
             jdbc.execute("""
                 INSERT INTO janmeter_feed_catalog(feed_id,item,assemblies,parliaments,states,locations)
                 SELECT feed_id,item,assemblies,parliaments,states,locations FROM janmeter_feed_content_v2
@@ -33,12 +38,12 @@ public class PreparedFeedWorker {
                 parliaments=EXCLUDED.parliaments,states=EXCLUDED.states,locations=EXCLUDED.locations,updated_at=CURRENT_TIMESTAMP
                 """);
             jdbc.execute("DELETE FROM janmeter_feed_catalog WHERE updated_at<CURRENT_TIMESTAMP");
-        });}catch(RuntimeException e){log.warn("Feed preparation could not complete ({}); the last prepared feed remains available",e.getClass().getSimpleName());}
+        });return acquired[0];}catch(RuntimeException e){log.warn("Feed preparation could not complete ({}); the last prepared feed remains available",e.getClass().getSimpleName());return false;}
     }
 
     public void requestRebuild(){try{redis.opsForValue().set("feed:v2:dirty","1",Duration.ofHours(1));}catch(RuntimeException ignored){}}
     @Scheduled(initialDelayString="45s",fixedDelayString="15s")
-    public void refreshChanged(){try{if(Boolean.TRUE.equals(redis.delete("feed:v2:dirty")))rebuild();}catch(RuntimeException ignored){}}
+    public void refreshChanged(){try{if(Boolean.TRUE.equals(redis.delete("feed:v2:dirty"))){if(rebuildCatalog())redis.opsForValue().increment("feed:v2:catalog-generation");else requestRebuild();}}catch(RuntimeException ignored){}}
 
     @Scheduled(initialDelayString="60s",fixedDelayString="${janmeter.feed.snapshot-delay:1m}")
     public void warmUsers(){
@@ -52,6 +57,7 @@ public class PreparedFeedWorker {
     }
     public void warm(long userId){
         String scope=jdbc.queryForObject("SELECT md5(concat_ws('|',assembly_constituency_id,parliament_constituency_id,vtc_name,district_name,state_name)) FROM januser WHERE id=?",String.class,userId);
+        String generation=redis.opsForValue().get("feed:v2:catalog-generation");if(generation==null||generation.isBlank())generation="0";
         var rows=jdbc.query("SELECT item::text FROM janmeter_feed_for_user(?)",(rs,n)->json.readTree(rs.getString(1)),userId);
         if(rows.isEmpty())return;
         // Engagement influences ordering within a geographic tier; it can never move national content ahead of local content.
@@ -72,7 +78,7 @@ public class PreparedFeedWorker {
         }
         String payload=json.writeValueAsString(rows);String version;
         try{version=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8))).substring(0,24);}catch(Exception e){throw new IllegalStateException(e);}
-        String prefix="feed:v2:user:"+userId+":"+scope+":";
+        String prefix="feed:v2:user:"+userId+":"+scope+":"+generation+":";
         redis.opsForValue().set(prefix+version,payload,Duration.ofHours(24));
         redis.opsForValue().set(prefix+"latest",version,Duration.ofMinutes(15));
     }
