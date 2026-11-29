@@ -24,6 +24,7 @@ permission get pods/log
 permission create pods/portforward
 permission create secrets
 permission get secret/janmeter-secrets
+permission patch secret/janmeter-secrets
 permission get "secret/$REGISTRY_SECRET"
 permission patch "secret/$REGISTRY_SECRET"
 if [[ "$IS_AI_SERVICE" == true ]]; then
@@ -49,8 +50,10 @@ require_key() {
   found="$(kubectl -n "$K8S_NAMESPACE" get secret "$1" -o "go-template={{if index .data \"$2\"}}present{{end}}")"
   [[ "$found" == present ]] || { echo "Missing or empty secret key: $K8S_NAMESPACE/$1/$2" >&2; exit 1; }
 }
-require_key janmeter-secrets SPRING_DATASOURCE_PASSWORD
-if [[ "$IS_AI_SERVICE" == false ]]; then require_key janmeter-secrets JANMETER_JWT_SECRET; fi
+if [[ "${JENKINS_PROVIDES_APP_SECRETS:-false}" != true ]]; then
+  require_key janmeter-secrets SPRING_DATASOURCE_PASSWORD
+  if [[ "$IS_AI_SERVICE" == false ]]; then require_key janmeter-secrets JANMETER_JWT_SECRET; fi
+fi
 if [[ "$SPRING_PROFILE" != uat ]]; then
   require_key janmeter-secrets SPRING_DATASOURCE_URL
   require_key janmeter-secrets SPRING_DATASOURCE_USERNAME

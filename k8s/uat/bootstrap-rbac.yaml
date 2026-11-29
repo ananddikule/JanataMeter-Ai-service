@@ -33,7 +33,7 @@ rules:
     verbs: [get]
   - apiGroups: ['']
     resources: [secrets]
-    resourceNames: [janmeter-ai-secrets, gcp-artifact-registry]
+    resourceNames: [janmeter-secrets, janmeter-ai-secrets, gcp-artifact-registry]
     verbs: [patch, update]
   - apiGroups: ['']
     resources: [pods, events]

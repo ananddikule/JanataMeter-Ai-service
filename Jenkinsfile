@@ -85,6 +85,8 @@ pipeline {
                     def bindings = [file(credentialsId: env.KUBECONFIG_CREDENTIAL_ID, variable: 'KUBECONFIG')]
                     if (env.SPRING_PROFILES_ACTIVE == 'uat') {
                         bindings.add(file(credentialsId: 'gcp-artifact-registry-key', variable: 'GCP_ARTIFACT_REGISTRY_KEY'))
+                        bindings.add(string(credentialsId: 'janmeter-db-password', variable: 'SPRING_DATASOURCE_PASSWORD'))
+                        bindings.add(string(credentialsId: 'janmeter-jwt-secret', variable: 'JANMETER_JWT_SECRET'))
                     } else {
                         bindings.add(usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_TOKEN'))
                     }

@@ -86,7 +86,8 @@ class DeploymentContractTest(unittest.TestCase):
                         FULL_IMAGE=f'asia-south1-docker.pkg.dev/janata-meter/janmeter/{SERVICE}:123-abcdef0',
                         FAKE_LOG=str(self.directory / 'commands'), FAKE_RENDERED=str(self.directory / 'runtime.yaml'),
                         GCP_ARTIFACT_REGISTRY_KEY=str(self.directory / 'gcp.json'),
-                        OPENAI_API_KEY='offline-test-key', DOCKER_USER='offline-user', DOCKER_TOKEN='offline-token')
+                        OPENAI_API_KEY='offline-test-key', DOCKER_USER='offline-user', DOCKER_TOKEN='offline-token',
+                        SPRING_DATASOURCE_PASSWORD='offline-db-secret', JANMETER_JWT_SECRET='offline-jwt-secret')
         self.env['IMAGE'] = self.env['FULL_IMAGE']
         (self.directory / 'gcp.json').write_text('{}')
         for tool in ('kubectl', 'docker', 'curl'):
@@ -109,6 +110,8 @@ class DeploymentContractTest(unittest.TestCase):
         for name in ('DEPLOY_ENVIRONMENT', 'SPRING_PROFILES_ACTIVE', 'K8S_NAMESPACE',
                      'KUBECONFIG_CREDENTIAL_ID', 'IMAGE_REPOSITORY'):
             self.assertIn('env.' + name + ' =', pipeline)
+        self.assertIn("credentialsId: 'janmeter-db-password'", pipeline)
+        self.assertIn("credentialsId: 'janmeter-jwt-secret'", pipeline)
 
     def test_environment_names_aliases_and_credentials(self):
         for selection, profile in [('dev', 'dev'), ('development', 'dev'), ('uat', 'uat'), ('prod', 'prod'), ('production', 'prod')]:
@@ -150,7 +153,13 @@ class DeploymentContractTest(unittest.TestCase):
         result = self.run_script('ci-deploy.sh', FAKE_MISSING_KEY='SPRING_DATASOURCE_PASSWORD')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Missing or empty secret key', result.stderr)
-        self.assertFalse(any(('apply' in cmd or 'delete' in cmd or cmd[0] == 'docker') and 'auth' not in cmd for cmd in self.commands()))
+        self.assertFalse(any(('delete' in cmd or cmd[0] == 'docker') and 'auth' not in cmd for cmd in self.commands()))
+
+    def test_missing_jenkins_application_credential_blocks_without_cluster_changes(self):
+        result = self.run_script('ci-deploy.sh', SPRING_DATASOURCE_PASSWORD='')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('janmeter-db-password', result.stderr)
+        self.assertEqual(self.commands(), [])
 
     def test_rbac_denial_blocks_before_mutation(self):
         result = self.run_script('ci-deploy.sh', FAKE_DENY='create pods/portforward')
@@ -175,6 +184,8 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertTrue(any(cmd[0] == 'curl' and '127.0.0.1:45678' in cmd[-1] for cmd in commands))
         self.assertIn(self.env['FULL_IMAGE'], Path(self.env['FAKE_RENDERED']).read_text())
         self.assertNotIn('offline-test-key', result.stdout + result.stderr)
+        self.assertNotIn('offline-db-secret', result.stdout + result.stderr)
+        self.assertNotIn('offline-jwt-secret', result.stdout + result.stderr)
         for cmd in commands:
             if cmd[0] == 'kubectl' and any(verb in cmd for verb in ('apply', 'delete', 'annotate', 'rollout', 'port-forward')):
                 self.assertEqual(cmd[1:3], ['-n', 'uat'])

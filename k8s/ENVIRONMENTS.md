@@ -79,6 +79,8 @@ In **Manage Jenkins → Credentials → System → Global credentials → Add Cr
 | --- | --- | --- | --- |
 | `janmeter-uat-kubeconfig` | Secret file | The generated `/tmp/janmeter-uat-kubeconfig.json` | Both UAT pipelines |
 | `gcp-artifact-registry-key` | Secret file | Google service-account JSON key with Artifact Registry Writer on the `janmeter` repository | Both UAT pipelines |
+| `janmeter-db-password` | Secret text | Existing PostgreSQL password | Both UAT pipelines; creates `uat/janmeter-secrets` |
+| `janmeter-jwt-secret` | Secret text | Existing JanMeter JWT signing secret | Both UAT pipelines; creates `uat/janmeter-secrets` |
 | `openai-api-key` | Secret text | Existing OpenAI API key | AI service, all deployment environments |
 | `janmeter-kubeconfig` | Secret file | Existing local/production cluster kubeconfig | Dev/prod only |
 | `dockerhub-credentials` | Username with password | Existing Docker Hub username and access token | Dev/prod only |
