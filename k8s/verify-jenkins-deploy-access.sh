@@ -9,7 +9,13 @@ kubectl config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
 printf '\n'
 FAILED=0
 permission() {
-  if [[ "$(kubectl -n "$K8S_NAMESPACE" auth can-i "$1" "$2" 2>/dev/null || true)" != yes ]]; then
+  local answer
+  case "$2" in
+    pods/log) answer="$(kubectl -n "$K8S_NAMESPACE" auth can-i "$1" pods --subresource=log 2>/dev/null || true)" ;;
+    pods/portforward) answer="$(kubectl -n "$K8S_NAMESPACE" auth can-i "$1" pods --subresource=portforward 2>/dev/null || true)" ;;
+    *) answer="$(kubectl -n "$K8S_NAMESPACE" auth can-i "$1" "$2" 2>/dev/null || true)" ;;
+  esac
+  if [[ "$answer" != yes ]]; then
     echo "Missing permission: $1 $2 in $K8S_NAMESPACE" >&2
     FAILED=1
   fi

@@ -26,7 +26,12 @@ if tool == 'curl':
 if args[:1] == ['-n']:
     args = args[2:]
 if args[:2] == ['auth', 'can-i']:
-    print('no' if os.environ.get('FAKE_DENY') == ' '.join(args[2:]) else 'yes')
+    request = ' '.join(args[2:])
+    if '--subresource=log' in args:
+        request = args[2] + ' pods/log'
+    elif '--subresource=portforward' in args:
+        request = args[2] + ' pods/portforward'
+    print('no' if os.environ.get('FAKE_DENY') == request else 'yes')
 elif args[:2] == ['config', 'current-context']:
     print('test-uat-context')
 elif args[:2] == ['config', 'view']:
@@ -166,6 +171,13 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Missing permission: create pods/portforward', result.stderr)
         self.assertFalse(any('apply' in cmd for cmd in self.commands()))
+
+    def test_rbac_subresources_use_explicit_kubectl_syntax(self):
+        result = self.run_script('verify-jenkins-deploy-access.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        self.assertTrue(any('pods' in cmd and '--subresource=log' in cmd for cmd in commands))
+        self.assertTrue(any('pods' in cmd and '--subresource=portforward' in cmd for cmd in commands))
 
     def test_wrong_application_node_count_blocks(self):
         for count in ('0', '2'):
