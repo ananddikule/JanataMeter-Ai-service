@@ -1,0 +1,125 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: janmeter-ai-service
+  labels:
+    app.kubernetes.io/name: janmeter-ai-service
+    environment: dev
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: janmeter-ai-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: janmeter-ai-service
+        environment: dev
+      annotations:
+        janmeter.io/config-hash: CONFIG_HASH
+    spec:
+      imagePullSecrets:
+      - name: dockerhub-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: janmeter-ai-service
+      containers:
+      - name: janmeter-ai-service
+        image: janmeter-ai-service:local
+        imagePullPolicy: Always
+        ports:
+        - name: http
+          containerPort: 8089
+        envFrom:
+        - secretRef:
+            name: janmeter-social-secrets
+            optional: true
+        - configMapRef:
+            name: janmeter-ai-config
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: dev
+        - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: janmeter-ai-secrets
+              key: OPENAI_API_KEY
+        - name: SPRING_DATA_REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: janmeter-redis-secret
+              key: REDIS_PASSWORD
+        - name: SPRING_DATASOURCE_URL
+          valueFrom:
+            secretKeyRef:
+              name: janmeter-secrets
+              key: SPRING_DATASOURCE_URL
+        - name: SPRING_DATASOURCE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: janmeter-secrets
+              key: SPRING_DATASOURCE_USERNAME
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: janmeter-secrets
+              key: SPRING_DATASOURCE_PASSWORD
+        - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+          value: org.postgresql.Driver
+        startupProbe:
+          httpGet:
+            path: "/janmeter-ai-service/health/check"
+            port: http
+          failureThreshold: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: "/janmeter-ai-service/health/check"
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: "/janmeter-ai-service/health/check"
+            port: http
+          periodSeconds: 20
+          timeoutSeconds: 3
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        volumeMounts:
+        - name: tmp
+          mountPath: "/tmp"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: tmp
+        emptyDir: {}
+  minReadySeconds: 15
+  progressDeadlineSeconds: 900

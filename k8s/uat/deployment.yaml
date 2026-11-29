@@ -1,0 +1,131 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: janmeter-ai-service
+  labels:
+    app.kubernetes.io/name: janmeter-ai-service
+    environment: uat
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: janmeter-ai-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: janmeter-ai-service
+        environment: uat
+      annotations:
+        janmeter.io/config-hash: CONFIG_HASH
+    spec:
+      imagePullSecrets:
+      - name: gcp-artifact-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+      - name: janmeter-ai-service
+        image: asia-south1-docker.pkg.dev/janata-meter/janmeter/janmeter-ai-service:0.0.0-bootstrap
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8089
+        envFrom:
+        - secretRef:
+            name: janmeter-social-secrets
+            optional: true
+        - configMapRef:
+            name: janmeter-ai-config
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: uat
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgresql.database.svc.cluster.local:5432/janmeter
+        - name: SPRING_DATASOURCE_USERNAME
+          value: janmeter_user
+        - name: SPRING_DATA_REDIS_HOST
+          value: redis.cache.svc.cluster.local
+        - name: SPRING_DATA_REDIS_PORT
+          value: '6379'
+        - name: SPRING_DATA_REDIS_PASSWORD
+          value: ''
+        - name: REDIS_PASSWORD
+          value: ''
+        - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+          value: kafka.messaging.svc.cluster.local:9092
+        - name: SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL
+          value: PLAINTEXT
+        - name: JAVA_TOOL_OPTIONS
+          value: "-XX:InitialRAMPercentage=25.0 -XX:MaxRAMPercentage=60.0 -XX:+UseG1GC
+            -XX:+ExitOnOutOfMemoryError"
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: janmeter-secrets
+              key: SPRING_DATASOURCE_PASSWORD
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: janmeter-ai-secrets
+              key: OPENAI_API_KEY
+        startupProbe:
+          httpGet:
+            path: "/janmeter-ai-service/health/check"
+            port: http
+          failureThreshold: 60
+          periodSeconds: 10
+          timeoutSeconds: 3
+        readinessProbe:
+          httpGet:
+            path: "/janmeter-ai-service/health/check"
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: "/janmeter-ai-service/health/check"
+            port: http
+          periodSeconds: 20
+          timeoutSeconds: 3
+        resources:
+          requests:
+            cpu: 150m
+            memory: 512Mi
+          limits:
+            cpu: 750m
+            memory: 1Gi
+        volumeMounts:
+        - name: tmp
+          mountPath: "/tmp"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - "/bin/sh"
+              - "-c"
+              - sleep 10
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      nodeSelector:
+        workload: application
+      terminationGracePeriodSeconds: 45
+  minReadySeconds: 15
+  progressDeadlineSeconds: 900

@@ -1,3 +1,4 @@
+# Legacy compatibility file. Jenkins uses k8s/dev, k8s/uat or k8s/prod instead.
 apiVersion: v1
 kind: Service
 metadata:

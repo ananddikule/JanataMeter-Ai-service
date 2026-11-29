@@ -1,0 +1,89 @@
+# Apply once with a cluster administrator, not from the deployment pipeline.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: uat
+  labels:
+    environment: uat
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: janmeter-jenkins
+  namespace: uat
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: janmeter-jenkins-deployer
+  namespace: uat
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: ['']
+    resources: [services, configmaps]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: ['']
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: ['']
+    resources: [secrets]
+    resourceNames: [janmeter-secrets, janmeter-ai-secrets, gcp-artifact-registry]
+    verbs: [get]
+  - apiGroups: ['']
+    resources: [secrets]
+    resourceNames: [janmeter-ai-secrets, gcp-artifact-registry]
+    verbs: [patch, update]
+  - apiGroups: ['']
+    resources: [pods, events]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: ['']
+    resources: [pods/portforward]
+    verbs: [create]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    resourceNames: [janmeter-service, janmeter-ai-service]
+    verbs: [get, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: janmeter-jenkins-deployer
+  namespace: uat
+subjects:
+  - kind: ServiceAccount
+    name: janmeter-jenkins
+    namespace: uat
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: janmeter-jenkins-deployer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: janmeter-uat-node-reader
+rules:
+  - apiGroups: ['']
+    resources: [nodes]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: janmeter-uat-node-reader
+subjects:
+  - kind: ServiceAccount
+    name: janmeter-jenkins
+    namespace: uat
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: janmeter-uat-node-reader

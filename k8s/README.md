@@ -9,60 +9,36 @@ JanMeter Service remains the authenticated public API and read path. Do not enab
 This service uses the same Kubernetes cluster and namespace as JanMeter Service,
 but has separate Deployment, Service, ConfigMap, image, and OpenAI Secret.
 
-Create these Jenkins credentials before running the pipeline:
+## Environment selection and deployment
 
-- `dockerhub-credentials`: Docker Hub username and access token.
-- `janmeter-kubeconfig`: kubeconfig file for the shared cluster.
-- `openai-api-key`: OpenAI project service-account API key (Secret text).
+Jenkins provides **dev**, **uat**, and **prod**. It automatically selects the
+matching properties, runtime folder, registry and Kubernetes credential. See
+[Environment deployment steps](ENVIRONMENTS.md) for the complete setup and
+credential instructions. The folders are `k8s/dev`, `k8s/uat`, and `k8s/prod`;
+the production Spring profile is `prod`.
 
-Apply the Jenkins namespace permissions once from an administrator shell before
-the first pipeline deployment:
+UAT uses the GCP Artifact Registry, namespace `uat`, one replica on the labeled
+application node, and the shared database/cache/messaging services specified in
+`application-uat.properties`. Deploy JanMeter Service first: it owns Liquibase
+migrations, while AI Service validates the schema and owns asynchronous workers.
 
-```sh
-kubectl apply -f k8s/jenkins-rbac.yaml
-```
+The pipeline creates the registry pull secret and `janmeter-ai-secrets` using
+Jenkins credentials. Dev/prod still use `dockerhub-credentials`,
+`janmeter-kubeconfig`, and `openai-api-key`; UAT uses
+`gcp-artifact-registry-key`, `janmeter-uat-kubeconfig`, and `openai-api-key`.
+Java 21, Docker, kubectl, Python 3, curl and Git are required on the Jenkins agent.
 
-The RoleBinding grants the existing `default/janmeter-jenkins` service account
-namespace-only deployment access. Jenkins cannot apply this permission to
-itself.
+Shared infrastructure and UAT bootstrap helpers remain in JanmeterService.
+Apply this repository's `k8s/jenkins-rbac.yaml` once for dev/prod to enable the
+health-check port-forward permission. UAT uses the common
+`k8s/uat/bootstrap-rbac.yaml`, installed by the main service's setup script.
 
-The Jenkins agent must have Java 21 available because the Gradle toolchain and
-the production container both use Java 21.
+JanMeter Service reaches AI Service inside the selected namespace at
+`http://janmeter-ai-service:8089/janmeter-ai-service`. Model settings are in
+`k8s/<profile>/configmap.yaml`. Public clients continue calling JanMeter Service.
 
-The existing `janmeter-secrets` Kubernetes Secret supplies the shared PostgreSQL
-URL, username, and password. The pipeline creates/updates `janmeter-ai-secrets`
-with `OPENAI_API_KEY` without printing it.
-
-The pipeline also creates/updates `dockerhub-registry` from
-`dockerhub-credentials`, allowing Kubernetes to pull the private
-`ananddikule/janmeter-ai-service` image.
-
-The Jenkins job exposes a `DEPLOY_ENVIRONMENT` choice. Select `development`
-to apply `application-dev.properties` with `k8s/configmap.yaml`. Select
-`production` to apply the stricter `application-prod.properties` with
-`k8s/configmap-production.yaml`. The safe default is `production`.
-
-Install the shared Redis service from the JanMeter Service repository once
-before the first AI deployment:
-
-```sh
-cd ~/Documents/projects/JanataMeter-service
-bash k8s/install-redis.sh
-```
-
-The JanMeter Service repository is the single source of truth for shared Redis,
-Kafka, and Kafka UI installation. The AI service continues to consume the
-cluster-internal `redis:6379` Service and `janmeter-redis-secret`.
-
-JanMeter Service reaches this service inside the cluster at:
-
-`http://janmeter-ai-service:8089/janmeter-ai-service`
-
-Update `SPRING_DATA_REDIS_HOST` in `k8s/configmap.yaml` if the Redis Service in
-the shared cluster has a different name. Update `OPENAI_MODEL` there to change
-the model without rebuilding the image.
 # Automatic social feed (no AI model calls)
 
-The worker discovers account URLs, queues `janmeter.social.sync.v1`, retrieves permitted platform media, and prepares the shared feed catalog and Redis snapshots. Both Kubernetes ConfigMaps enable this worker; the optional `janmeter-social-secrets` Secret supplies platform access. Local execution is opt-in with `JANMETER_SOCIAL_ENABLED=true` and `JANMETER_FEED_WORKER_ENABLED=true`.
+The worker discovers account URLs, queues `janmeter.social.sync.v1`, retrieves permitted platform media, and prepares the shared feed catalog and Redis snapshots. All three environment ConfigMaps enable this worker; the optional `janmeter-social-secrets` Secret supplies platform access. Local execution is opt-in with `JANMETER_SOCIAL_ENABLED=true` and `JANMETER_FEED_WORKER_ENABLED=true`.
 
 Follow `JanmeterService/k8s/SOCIAL-FEED.md` in the companion service repository for ordered setup, required credentials, limits, and the automatic lifecycle. Deploy its Liquibase migrations first. Missing credentials are reported in Angular Settings → Social feed; galleries and published works remain available. The existing OpenAI configuration is unrelated to this pipeline.

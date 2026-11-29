@@ -45,6 +45,12 @@ rules:
       - get
       - list
       - watch
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
   - apiGroups:
       - ""
     resources:
