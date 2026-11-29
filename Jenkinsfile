@@ -58,8 +58,21 @@ pipeline {
         }
         stage('Check Kubernetes access') {
             steps {
-                withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIAL_ID, variable: 'KUBECONFIG')]) {
-                    sh 'bash k8s/verify-jenkins-deploy-access.sh'
+                script {
+                    def accessBindings = [file(credentialsId: env.KUBECONFIG_CREDENTIAL_ID, variable: 'KUBECONFIG')]
+                    if (env.SPRING_PROFILES_ACTIVE == 'uat') {
+                        accessBindings.add(string(credentialsId: 'janmeter-db-password', variable: 'SPRING_DATASOURCE_PASSWORD'))
+                        accessBindings.add(string(credentialsId: 'janmeter-jwt-secret', variable: 'JANMETER_JWT_SECRET'))
+                    }
+                    withCredentials(accessBindings) {
+                        sh '''
+                            set -eu
+                            if [ "$SPRING_PROFILES_ACTIVE" = "uat" ]; then
+                                export JENKINS_PROVIDES_APP_SECRETS=true
+                            fi
+                            bash k8s/verify-jenkins-deploy-access.sh
+                        '''
+                    }
                 }
             }
         }

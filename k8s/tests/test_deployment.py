@@ -115,8 +115,9 @@ class DeploymentContractTest(unittest.TestCase):
         for name in ('DEPLOY_ENVIRONMENT', 'SPRING_PROFILES_ACTIVE', 'K8S_NAMESPACE',
                      'KUBECONFIG_CREDENTIAL_ID', 'IMAGE_REPOSITORY'):
             self.assertIn('env.' + name + ' =', pipeline)
-        self.assertIn("credentialsId: 'janmeter-db-password'", pipeline)
-        self.assertIn("credentialsId: 'janmeter-jwt-secret'", pipeline)
+        self.assertGreaterEqual(pipeline.count("credentialsId: 'janmeter-db-password'"), 2)
+        self.assertGreaterEqual(pipeline.count("credentialsId: 'janmeter-jwt-secret'"), 2)
+        self.assertIn('JENKINS_PROVIDES_APP_SECRETS=true', pipeline)
 
     def test_environment_names_aliases_and_credentials(self):
         for selection, profile in [('dev', 'dev'), ('development', 'dev'), ('uat', 'uat'), ('prod', 'prod'), ('production', 'prod')]:
