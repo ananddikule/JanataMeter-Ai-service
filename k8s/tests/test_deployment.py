@@ -103,6 +103,13 @@ class DeploymentContractTest(unittest.TestCase):
         path = self.directory / 'commands'
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
+    def test_jenkinsfile_avoids_dynamic_environment_assignment(self):
+        pipeline = (K8S.parent / 'Jenkinsfile').read_text()
+        self.assertNotIn('env[', pipeline)
+        for name in ('DEPLOY_ENVIRONMENT', 'SPRING_PROFILES_ACTIVE', 'K8S_NAMESPACE',
+                     'KUBECONFIG_CREDENTIAL_ID', 'IMAGE_REPOSITORY'):
+            self.assertIn('env.' + name + ' =', pipeline)
+
     def test_environment_names_aliases_and_credentials(self):
         for selection, profile in [('dev', 'dev'), ('development', 'dev'), ('uat', 'uat'), ('prod', 'prod'), ('production', 'prod')]:
             with self.subTest(selection=selection):

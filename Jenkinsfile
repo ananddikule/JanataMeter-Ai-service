@@ -16,21 +16,26 @@ pipeline {
                 checkout scm
                 script {
                     // One environment mapping for Jenkins and command-line deployments.
-                    def selection = sh(returnStdout: true, script: '''
+                    def selectedEnvironment = sh(returnStdout: true, script: '''
                         bash -c '
                           set -eu
                           source k8s/environment.sh
-                          echo DEPLOY_ENVIRONMENT=$DEPLOY_ENVIRONMENT
-                          echo SPRING_PROFILES_ACTIVE=$SPRING_PROFILE
-                          echo K8S_NAMESPACE=$K8S_NAMESPACE
-                          echo KUBECONFIG_CREDENTIAL_ID=$KUBECONFIG_CREDENTIAL_ID
-                          echo IMAGE_REPOSITORY=$IMAGE_REPOSITORY
+                          printf "%s\\n%s\\n%s\\n%s\\n%s\\n" \
+                            "$DEPLOY_ENVIRONMENT" \
+                            "$SPRING_PROFILE" \
+                            "$K8S_NAMESPACE" \
+                            "$KUBECONFIG_CREDENTIAL_ID" \
+                            "$IMAGE_REPOSITORY"
                         '
-                    ''').trim()
-                    selection.readLines().each { line ->
-                        def entry = line.split('=', 2)
-                        env[entry[0]] = entry[1]
+                    ''').readLines()
+                    if (selectedEnvironment.size() != 5) {
+                        error('Environment selection returned an unexpected result.')
                     }
+                    env.DEPLOY_ENVIRONMENT = selectedEnvironment[0]
+                    env.SPRING_PROFILES_ACTIVE = selectedEnvironment[1]
+                    env.K8S_NAMESPACE = selectedEnvironment[2]
+                    env.KUBECONFIG_CREDENTIAL_ID = selectedEnvironment[3]
+                    env.IMAGE_REPOSITORY = selectedEnvironment[4]
                     def sha = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
                     env.FULL_IMAGE = "${env.IMAGE_REPOSITORY}:${env.BUILD_NUMBER}-${sha}"
                     echo "Profile: ${env.SPRING_PROFILES_ACTIVE}; namespace: ${env.K8S_NAMESPACE}; image: ${env.FULL_IMAGE}"
