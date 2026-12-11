@@ -21,6 +21,16 @@ data:
   SOCIAL_SYNC_TOPIC: janmeter.social.sync.v1
   SOCIAL_DAILY_SOURCE_LIMIT: '200'
   META_GRAPH_VERSION: v27.0
+  JANMETER_WORK_NEWS_ENABLED: 'false'
+  WORK_NEWS_MODEL: ibm/granite3.3:8b
+  WORK_NEWS_MODEL_TIMEOUT: PT9M
+  WORK_NEWS_CONTEXT_LENGTH: '16384'
+  WORK_NEWS_MAX_OUTPUT_TOKENS: '3000'
+  WORK_NEWS_LOOKBACK_YEARS: '10'
+  WORK_NEWS_SEARCH_TOPIC: janmeter.work-news.search.v1
+  WORK_NEWS_PROCESS_TOPIC: janmeter.work-news.process.v1
+  WORK_NEWS_RETRY_TOPIC: janmeter.work-news.retry.v1
+  WORK_NEWS_DLT_TOPIC: janmeter.work-news.dlt.v1
   FEED_ENGAGEMENT_TOPIC: janmeter.feed.engagement.v1
   FEED_SESSION_TOPIC: janmeter.feed.session.v1
   FEED_VOTE_TOPIC: janmeter.vote.cast.v1

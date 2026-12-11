@@ -42,3 +42,46 @@ JanMeter Service reaches AI Service inside the selected namespace at
 The worker discovers account URLs, queues `janmeter.social.sync.v1`, retrieves permitted platform media, and prepares the shared feed catalog and Redis snapshots. All three environment ConfigMaps enable this worker; the optional `janmeter-social-secrets` Secret supplies platform access. Local execution is opt-in with `JANMETER_SOCIAL_ENABLED=true` and `JANMETER_FEED_WORKER_ENABLED=true`.
 
 Follow `JanmeterService/k8s/SOCIAL-FEED.md` in the companion service repository for ordered setup, required credentials, limits, and the automatic lifecycle. Deploy its Liquibase migrations first. Missing credentials are reported in Angular Settings → Social feed; galleries and published works remain available. The existing OpenAI configuration is unrelated to this pipeline.
+
+## Automatic public-work news discovery (free local model)
+
+The work-news worker searches GDELT in one-day windows, walks backward for ten years, downloads each public
+article, and sends only readable article text to the locally hosted Granite model. One article can produce several
+work records. Every extracted work can link to multiple JanMeter politician profiles, Assembly/Parliament
+constituencies, and village/city/ward hashtags.
+
+The worker never publishes a discovered work automatically. It saves the record with `PENDING_REVIEW`, preserves
+the article URL and exact evidence excerpt, and requires an administrator to approve the evidence before the work
+can be published. Publisher images are not copied into work media because their reuse rights may be unknown.
+
+Install the verified free model on the Ollama host:
+
+```bash
+ollama pull ibm/granite3.3:8b
+ollama list
+```
+
+Configure the AI Service environment:
+
+```text
+JANMETER_WORK_NEWS_ENABLED=true
+OLLAMA_URL=http://192.168.0.105:11434
+WORK_NEWS_MODEL=ibm/granite3.3:8b
+WORK_NEWS_MODEL_TIMEOUT=PT9M
+WORK_NEWS_CONTEXT_LENGTH=16384
+WORK_NEWS_MAX_OUTPUT_TOKENS=3000
+WORK_NEWS_LOOKBACK_YEARS=10
+```
+
+The enabled deployment creates these Kafka topics automatically:
+
+```text
+janmeter.work-news.search.v1
+janmeter.work-news.process.v1
+janmeter.work-news.retry.v1
+janmeter.work-news.dlt.v1
+```
+
+JanMeter Service owns Liquibase changeset `106-work-news-discovery` and exposes read/review APIs. JanMeter AI
+Service owns all discovery schedulers and background writes. Progress is read-only at
+`GET /admin/work-news`; there is intentionally no manual rebuild endpoint.
